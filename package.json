@@ -31,7 +31,8 @@
     "qa:result": "tsx scripts/qa-result-check.mts",
     "ct:export": "tsx scripts/ct-export.mts",
     "ct:volume": "tsx scripts/ct-volume.mts",
-    "ct:replay": "tsx scripts/ct-replay.mts"
+    "ct:replay": "tsx scripts/ct-replay.mts",
+    "ct:stats": "tsx scripts/ct-stats.mts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.49",

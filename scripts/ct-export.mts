@@ -72,7 +72,9 @@ async function main() {
     for (const chat of page.rows) {
       if (!chat.id || seenChats.has(chat.id)) throw new Error(`duplicate chat id: ${chat.id || "(empty)"}`)
       seenChats.add(chat.id)
-      chats.push(chat)
+      // 조회한 상태를 행에 남긴다. initial 상담은 응답 본문에 state 필드가 없어
+      // 나중에 통계를 낼 때 unknown 으로 집계됐다(실측 13건).
+      chats.push({ ...chat, exportState: state })
     }
   }
 
@@ -126,7 +128,7 @@ async function main() {
       sidecars[field] = bucket
     }
   }
-  for (const [path, field] of [["/managers", "managers"], ["/groups", "groups"]] as const) {
+  for (const [path, field] of [["/managers", "managers"], ["/groups", "groups"], ["/bots", "bots"], ["/webhooks", "webhooks"]] as const) {
     const response = await fetch(new URL(`${API}${path}`), { headers: headers() })
     if (!response.ok) continue
     const body = await response.json() as Record<string, unknown>
@@ -184,6 +186,7 @@ async function main() {
       users: ((sidecars.users as unknown[]) ?? []).length,
       managers: ((sidecars.channel_managers as unknown[]) ?? []).length,
       groups: ((sidecars.channel_groups as unknown[]) ?? []).length,
+      bots: ((sidecars.channel_bots as unknown[]) ?? []).length,
       attachments: attachments.length,
       attachmentsSaved: attachments.filter((file) => file.savedAs).length,
     },
