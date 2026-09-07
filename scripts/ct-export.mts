@@ -137,6 +137,21 @@ async function main() {
   const channelResponse = await fetch(new URL(`${API}/channel`), { headers: headers() })
   if (channelResponse.ok) sidecars.channel = ((await channelResponse.json()) as Record<string, unknown>).channel
 
+  // 봇 아바타는 채널톡 CDN 에 있어 해지 후 접근 불가. `/bots` 는 시나리오 본문을 주지
+  // 않으므로(개별 조회 `/bots/{id}` 는 405) 이미지가 콘솔에서 건질 수 있는 유일한 자산이다.
+  for (const bot of ((sidecars.channel_bots as Record<string, unknown>[] | undefined) ?? [])) {
+    const url = typeof bot.avatarUrl === "string" ? bot.avatarUrl : null
+    if (!url || url.includes("cdn.channel.io/assets")) continue // 채널톡 기본 아이콘은 우리 자산이 아니다
+    const target = `${OUTPUT}/attachments/bot-avatar-${bot.id}.png`
+    if (existsSync(target)) continue
+    try {
+      const response = await fetch(url)
+      if (!response.ok) continue
+      mkdirSync(`${OUTPUT}/attachments`, { recursive: true })
+      writeFileSync(target, Buffer.from(await response.arrayBuffer()))
+    } catch { /* 아바타는 필수 자산이 아니다 */ }
+  }
+
   // 첨부파일은 채널톡 스토리지에 있어 해지 후 접근 불가. 원본을 로컬로 내려받는다.
   const attachments: Array<Record<string, unknown>> = []
   for (const [chatId, rows] of Object.entries(messages)) {
