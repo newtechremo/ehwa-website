@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { renderToStaticMarkup } from "react-dom/server"
+import { ChatActionCard } from "../components/chat/ChatActionCard"
 import { ChatRich } from "../components/chat/ChatRich"
+import { routeNode } from "../lib/chatbot/engine"
 import { isolateModalBackground } from "../lib/chatbot/modal"
 
 function render(text: string, showLinkPreview = true) {
@@ -33,6 +35,32 @@ assert.doesNotMatch(
   render("무엇을 도와드릴까요?"),
   /class="chat-link-preview/,
   "URL이 없는 메시지에는 미리보기 카드를 만들지 않아야 한다",
+)
+
+// 진료 예약 메뉴 (과업지시서 「예약」 항목, 2026-12-16)
+const rootLabels = routeNode("root")?.message.buttons?.map((b) => b.label) ?? []
+assert.equal(
+  rootLabels.indexOf("진료 예약"),
+  rootLabels.indexOf("신청 방법") + 1,
+  "첫 화면에서 진료 예약은 신청 방법 바로 옆이어야 한다",
+)
+const reservation = routeNode("reservation")?.message
+assert.ok(reservation, "진료 예약 화면이 있어야 한다")
+assert.deepEqual(reservation.buttons?.map((b) => b.label), ["신청 방법", "처음으로", "질문하기"])
+const [reserveHtml, callHtml] = (reservation.actions ?? []).map((action) =>
+  renderToStaticMarkup(<ChatActionCard action={action} />),
+)
+assert.match(reserveHtml, /href="https:\/\/mokdong\.eumc\.ac\.kr\/guide\/reservationInfo\.do"/)
+assert.match(reserveHtml, /target="_blank"/, "예약 안내는 새 창으로 열려야 한다")
+assert.equal(reserveHtml.match(/새 창에서 열림/g)?.length, 1, "새 창 안내를 두 번 읽지 않아야 한다")
+assert.match(callHtml, /href="tel:16665000"/, "전화 카드는 1666-5000 으로 연결돼야 한다")
+assert.match(callHtml, /평일 08:00~18:00 \/ 토 08:30~12:30/)
+const applyCard = routeNode("apply")?.message.actions?.[0]
+assert.ok(applyCard)
+assert.match(
+  renderToStaticMarkup(<ChatActionCard action={applyCard} />),
+  /sr-only">\(새 창에서 열림\)/,
+  "라벨에 새 창 안내가 없는 카드는 스크린리더용 안내를 유지해야 한다",
 )
 
 type FakeElement = {

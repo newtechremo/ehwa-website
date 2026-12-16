@@ -13,7 +13,7 @@ import { createHash } from "node:crypto"
 import path from "path"
 import { createClient } from "@supabase/supabase-js"
 import { embedMany } from "ai"
-import { resolveEmbeddingModel } from "../lib/chatbot/model"
+import { embeddingOptions, resolveEmbeddingModel } from "../lib/chatbot/model"
 
 const DIR = "docs/chatbot-assets/kb_md"
 
@@ -94,6 +94,12 @@ if ((useProd && isLocal) || (!useProd && !isLocal)) {
   process.exit(1)
 }
 
+if (useProd && !resolveEmbeddingModel()) {
+  // 여기서 막지 않으면 문서만 바뀌고 벡터는 옛 모델로 남은 채 정상 종료로 보인다
+  console.error("  운영 적재에는 CHATBOT_EMBEDDING_MODEL 과 해당 제공사의 API key 가 필요합니다")
+  process.exit(1)
+}
+
 const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
 
 const { error } = await db.from("kb_documents").upsert(
@@ -141,6 +147,8 @@ if (!model) {
   process.exit(0)
 }
 
+const embeddingModelId = process.env.CHATBOT_EMBEDDING_MODEL!.trim().replace(/^google\//, "")
+
 const { data: documentRows, error: documentError } = await db.from("kb_documents").select("id, doc_key")
 if (documentError || !documentRows) throw new Error(`문서 ID 조회 실패: ${documentError?.message}`)
 const documentIds = new Map(documentRows.map((row) => [row.doc_key, row.id as number]))
@@ -157,7 +165,9 @@ const desired = docs.flatMap((doc) => {
     document_id,
     chunk_index,
     content: `${doc.topic}\n${section}`,
-    content_hash: createHash("sha256").update(embeddingInput).digest("hex"),
+    // 모델 이름을 해시에 넣는다. 입력만 해시하면 모델을 바꿔도 "변경 없음"으로 건너뛰어
+    // 질문과 문서의 벡터 공간이 달라진 채 조용히 오작동한다.
+    content_hash: createHash("sha256").update(`${embeddingModelId}\n${embeddingInput}`).digest("hex"),
     embeddingInput,
   }))
 })
@@ -173,7 +183,7 @@ if (changed.length) {
   const { embeddings } = await embedMany({
     model,
     values: changed.map((chunk) => chunk.embeddingInput),
-    providerOptions: { google: { outputDimensionality: 768, taskType: "RETRIEVAL_DOCUMENT" } },
+    providerOptions: embeddingOptions("RETRIEVAL_DOCUMENT"),
   })
   if (embeddings.length !== changed.length) throw new Error("embedding 응답 수가 chunk 수와 다릅니다")
   const { error: chunkError } = await db.from("kb_chunks").upsert(

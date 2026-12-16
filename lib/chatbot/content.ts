@@ -78,6 +78,20 @@ export const ACTIONS: ChatAction[] = [
     label: `병원 대표번호 ${HOSPITAL_TEL}`,
     value: HOSPITAL_TEL,
   },
+  {
+    // 병원 「외래진료 예약」은 로그인 후 팝업이라 직접 주소가 없어 「예약 안내」로 연결한다 (2026-12-16 기획 확정)
+    id: "reservation",
+    type: "link",
+    label: "진료 예약하기 (새 창에서 열림)",
+    value: "https://mokdong.eumc.ac.kr/guide/reservationInfo.do",
+  },
+  {
+    id: "happyCall",
+    type: "tel",
+    label: `해피콜센터 ${HOSPITAL_TEL}`,
+    value: HOSPITAL_TEL,
+    hint: "평일 08:00~18:00 / 토 08:30~12:30",
+  },
 ]
 
 // ─────────────────────────────────────────────────────────
@@ -116,6 +130,7 @@ export const NODES: ChatNode[] = [
       { label: "지원 범위", goTo: "scope" },
       { label: "이용 대상", goTo: "target" },
       { label: "신청 방법", goTo: "apply" },
+      { label: "진료 예약", goTo: "reservation" },
       { label: "비용안내", goTo: "cost" },
       { label: "운영 시간 & 위치", goTo: "hours" },
       { label: "질문하기", goTo: "ask" },
@@ -192,6 +207,15 @@ export const NODES: ChatNode[] = [
     id: "apply_visit",
     message: "이대목동병원 본관 1층 접수창구로 오시면 직접 상담 및 신청이 가능합니다.",
     buttons: STEP_BUTTONS,
+  },
+  {
+    // 과업지시서 「예약」 메뉴. 문구·구성은 2026-12-16 기획 확정본
+    id: "reservation",
+    message:
+      "편의지원 서비스는 진료 예약 후 신청해 주세요.\n" +
+      "진료 예약은 아래에서 하실 수 있어요.",
+    actionIds: ["reservation", "happyCall"],
+    buttons: [{ label: "신청 방법", goTo: "apply" }, ...END_BUTTONS],
   },
   {
     id: "cost",

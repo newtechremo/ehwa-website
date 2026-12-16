@@ -8,7 +8,8 @@ import {
   getActions,
 } from "@/lib/chatbot/content"
 import { routeFreeText } from "@/lib/chatbot/engine"
-import { KB_DIRECT_THRESHOLD, loadKb, rankKb, selectLocationAnswer } from "@/lib/chatbot/kb"
+import { loadChatbotFaqs } from "@/lib/chatbot/faq-store"
+import { applyKbOverrides, KB_DIRECT_THRESHOLD, loadKb, rankKb, selectLocationAnswer } from "@/lib/chatbot/kb"
 import { logChat } from "@/lib/chatbot/log"
 import { providerErrorCode, resolveModel } from "@/lib/chatbot/model"
 import { checkRateLimit, clientKey, consumeDailyBudget } from "@/lib/chatbot/ratelimit"
@@ -129,7 +130,9 @@ export async function POST(request: Request) {
   }
 
   // ①② 정책 차단 / FAQ — 기존 엔진과 동일한 판단을 재사용한다
-  const routed = routeFreeText(question)
+  // 운영자가 수정한 FAQ 를 매 요청 읽는다. loadChatbotFaqs 는 실패해도 throw 하지 않는다.
+  const { faqs, kbOverrides } = await loadChatbotFaqs()
+  const routed = routeFreeText(question, faqs)
   if (routed.logKind !== "fallback") {
     after(() => logChat({
       sessionId,
@@ -151,14 +154,14 @@ export async function POST(request: Request) {
   }
 
   // ③ KB 직답
-  const docs = await loadKb()
+  const docs = applyKbOverrides(await loadKb(), kbOverrides)
   const retrievalQuery = buildRetrievalQuery(question, history)
   const lastPrompt = history.findLast((turn) => turn.role === "assistant")?.text ?? ""
   const isMapFollowUp = history.length > 0 && (
     /^(?:응+|네+).*(?:지도)/.test(question.trim()) ||
     (/^(?:응+|네+)(?:요)?[!,.?]*$/.test(question.trim()) && /(지도|안내도|preview\.do)/.test(lastPrompt))
   )
-  const isMapRequest = isMapFollowUp || /^(?:혹시\s*)?지도(?:가|는)?\s*(?:있|보여|알려|필요)|지도.*(?:링크|주세요|줘|확인)/.test(question.trim())
+  const isMapRequest = isMapFollowUp || /^(?:혹시\s*)?(?:병원\s*)?지도(?:가|는|를)?\s*(?:있|보여|알려|필요)|지도.*(?:링크|주세요|줘|확인)/.test(question.trim())
   const locationDoc = docs.find((doc) => doc.seq === 45)
   const facilityLocationDocs = [locationDoc, docs.find((doc) => doc.seq === 43)].filter((doc) => doc !== undefined)
   const locationInputs = retrievalQuery.split("\n").filter((line) => line !== "본관 별관 연결통로")
@@ -284,6 +287,12 @@ export async function POST(request: Request) {
     "4. 참고 문서로 답할 수 없으면 사과나 설명 없이 정확히 `UNANSWERABLE` 한 단어만 출력하세요.",
     "   '정보가 없습니다' 같은 문장을 직접 쓰지 마세요. 안내는 시스템이 대신합니다.",
     "5. 질문이 편의지원·병원 이용과 무관하면(날씨·요리·투자 등) 역시 `UNANSWERABLE` 만 출력하세요.",
+    "   의료진의 실력·평가·추천을 묻는 질문(예: '명의가 누구예요?')에도 `UNANSWERABLE` 만 출력하세요.",
+    // 실측(2026-12-16, gpt-6-luna): "아까는 왜 그렇게 답했어요?" 에 문서에 있는 올바른 위치를
+    // "근거 없이 만들었다"고 사과했다. 챗봇이 자기 동작을 설명하거나 이전 안내를 부정하게 두지 않는다.
+    "6. 챗봇의 작동 방식·로직이나 이전 답변의 이유를 묻거나 고쳐 달라는 말에는 `UNANSWERABLE` 만 출력하세요.",
+    "   이전 안내가 틀렸다고 스스로 판단해 말하지 마세요.",
+    "7. '참고 문서', '문서에 따르면'처럼 내부 자료를 가리키는 말은 답변에 쓰지 마세요.",
     "",
     "[참고 문서]",
     context,
@@ -308,6 +317,7 @@ export async function POST(request: Request) {
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       maxRetries: 0,
       temperature: 0,
+      providerOptions: choice.providerOptions,
     })
     text = (res.text ?? "").trim()
     usage = {

@@ -18,6 +18,24 @@ export type KbDoc = {
   questions: string[]
   short_answer: string | null
   answer: string
+  /** 관리자가 고친 FAQ 답변으로 대체된 문서. DB 청크에는 옛 내용이 남아 있다 */
+  overridden?: true
+}
+
+/** KB 문서 번호 → 관리자가 고친 답변. null 이면 비게시라 답변 근거에서 뺀다 */
+export type KbOverrides = ReadonlyMap<number, string | null>
+
+/**
+ * FAQ(faq-37)와 KB 문서(37)는 같은 내용의 짝이다. FAQ 만 고치면 조금 다르게 물었을 때
+ * 짝 문서가 옛 내용으로 답하므로, 관리자가 바꾼 결과를 KB 에도 적용한다.
+ */
+export function applyKbOverrides(docs: KbDoc[], overrides: KbOverrides): KbDoc[] {
+  if (overrides.size === 0) return docs
+  return docs.flatMap((doc) => {
+    const answer = overrides.get(doc.seq)
+    if (answer === undefined) return [doc]
+    return answer === null ? [] : [{ ...doc, short_answer: null, answer, overridden: true as const }]
+  })
 }
 
 let cache: { at: number; docs: KbDoc[] } | null = null

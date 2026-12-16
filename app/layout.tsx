@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
 import Script from "next/script"
 import { ChatWidget } from "@/components/chat/ChatWidget"
+import { GA_MEASUREMENT_ID } from "@/lib/analytics"
 import "./globals.css"
 
 const _geist = Geist({ subsets: ["latin"] })
@@ -76,6 +77,28 @@ export default function RootLayout({
       <body className={`font-sans antialiased`} style={{ fontFamily: "'Pretendard', sans-serif" }}>
         {children}
         <Analytics />
+
+        {/* GA4 — 개발·Preview 방문이 병원 통계에 섞이지 않도록 Production 빌드에만 넣는다 */}
+        {process.env.VERCEL_ENV === "production" ? (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+              strategy="afterInteractive"
+            />
+            <Script
+              id="google-analytics"
+              strategy="afterInteractive"
+              dangerouslySetInnerHTML={{
+                __html: `
+                  window.dataLayer = window.dataLayer || [];
+                  function gtag(){dataLayer.push(arguments);}
+                  gtag('js', new Date());
+                  gtag('config', '${GA_MEASUREMENT_ID}');
+                `,
+              }}
+            />
+          </>
+        ) : null}
 
         {/* 자체 구축 챗봇 (Phase A). 플래그가 켜지면 채널톡 대신 이것만 노출된다 */}
         <ChatWidget />

@@ -103,7 +103,7 @@ function faqKey(input: string): string {
  */
 const FAQ_MIN_KEY = 6
 
-export function matchFaq(input: string): { faq: ChatFaq; score: number } | null {
+export function matchFaq(input: string, faqs: ChatFaq[] = FAQS): { faq: ChatFaq; score: number } | null {
   const raw = input.trim()
   const norm = normalize(raw)
   if (!norm) return null
@@ -111,7 +111,7 @@ export function matchFaq(input: string): { faq: ChatFaq; score: number } | null 
 
   let best: { faq: ChatFaq; score: number } | null = null
 
-  for (const faq of FAQS) {
+  for (const faq of faqs) {
     let score = 0
 
     for (const q of faq.questions) {
@@ -171,7 +171,7 @@ function policyMessage(rule: ChatPolicy): ChatMessage {
 // "다시 시작"은 넣지 않는다 — "서비스 다시 시작하고 싶어요"(재신청, KB 5)를 삼킨다.
 const RESTART_INTENT = /(^처음부터|^처음으로|버튼.{0,6}(다시|보여|알려)|메뉴.{0,4}(다시|보여))/
 
-export function routeFreeText(input: string): EngineResult {
+export function routeFreeText(input: string, faqs: ChatFaq[] = FAQS): EngineResult {
   const raw = input.trim()
   const norm = normalize(raw)
 
@@ -194,7 +194,7 @@ export function routeFreeText(input: string): EngineResult {
     }
   }
 
-  const faq = matchFaq(raw)
+  const faq = matchFaq(raw, faqs)
   if (faq) {
     return {
       message: {

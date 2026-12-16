@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { openKakaoConsult, openServiceApply } from "@/lib/analytics"
 
 // 로컬 이미지 사용
 const slides = [
@@ -72,14 +73,14 @@ export function HeroSection() {
         {/* CTA 버튼 그룹 - HTML과 동일한 스타일 */}
         <div className="btn-group flex justify-center gap-[15px] flex-wrap">
           <button
-            onClick={() => window.open("https://walla.my/a/barrierfree_v")}
+            onClick={() => openServiceApply("hero")}
             className="btn-cta inline-flex items-center justify-center gap-2.5 bg-[#004c28] text-white py-[18px] px-[45px] rounded-[50px] text-[1.25rem] font-bold shadow-[0_10px_25px_rgba(0,76,40,0.25)] border-2 border-transparent transition-all hover:translate-y-[-4px] hover:shadow-[0_15px_30px_rgba(0,76,40,0.35)] hover:bg-[#00381e]"
             style={{ textShadow: "none" }}
           >
             서비스 신청하기 <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
           </button>
           <button
-            onClick={() => window.open("https://pf.kakao.com/_LKhxkn/chat")}
+            onClick={() => openKakaoConsult("hero")}
             className="btn-cta kakao inline-flex items-center justify-center gap-2.5 bg-[#FEE500] text-[#3c1e1e] py-[18px] px-[45px] rounded-[50px] text-[1.25rem] font-bold shadow-[0_10px_25px_rgba(254,229,0,0.4)] border-2 border-transparent transition-all hover:translate-y-[-4px] hover:bg-[#fadd00]"
             style={{ textShadow: "none" }}
           >

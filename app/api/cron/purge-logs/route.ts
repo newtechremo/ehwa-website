@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
+import { errorMessage } from "@/lib/alert"
 
 /**
  * 대화 로그 보존기간 파기.
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
       at: new Date().toISOString(),
     })
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e)
+    const message = errorMessage(e)
     console.error("purge-logs 실패:", message)
     return NextResponse.json({ ok: false, error: message }, { status: 500 })
   }

@@ -8,7 +8,7 @@ declare global {
   }
 }
 
-import { FileText, Star, LogOut } from "lucide-react"
+import { FileText, Star, LogOut, MessageCircleQuestion } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
@@ -84,6 +84,12 @@ export default function AdminLayout({
       icon: Star,
       href: "/admin/featured",
       active: pathname === "/admin/featured",
+    },
+    {
+      title: "FAQ 관리",
+      icon: MessageCircleQuestion,
+      href: "/admin/faqs",
+      active: pathname?.startsWith("/admin/faqs"),
     },
   ]
 

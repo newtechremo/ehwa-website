@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { selectLocationAnswer, type KbDoc } from "../lib/chatbot/kb"
-import { buildContext, buildGenerationQuestion, buildRetrievalQuery, rrf, type Candidate } from "../lib/chatbot/retrieval"
+import { applyKbOverrides, selectLocationAnswer, type KbDoc } from "../lib/chatbot/kb"
+import { buildContext, buildGenerationQuestion, buildRetrievalQuery, rrf, semanticCandidates, type Candidate } from "../lib/chatbot/retrieval"
 
 const item = (seq: number, content = `문서 ${seq}`): Candidate => ({
   docId: seq,
@@ -116,4 +116,30 @@ const restroomDoc = {
 } satisfies KbDoc
 assert.match(selectLocationAnswer(restroomDoc, ["장애인화장실 알려줘", "나는 본관 2층에 있어"]) ?? "", /본관 2층 접수대 옆/)
 assert.match(selectLocationAnswer(restroomDoc, ["장애인 화장실은 어디에 있나요?", "나는 지금 본관 1층에 있어"]) ?? "", /본관 1층 정형외과 앞/)
+// 진료과 이름이 질문에 그대로 있으면 긴 위치 문서에서 그 절만 집어온다
+{
+  const { headingCandidates } = await import("../lib/chatbot/retrieval")
+  const doc = {
+    id: 45, doc_key: "45_위치", seq: 45, category: "병원 일반", topic: "진료과 위치 안내", questions: [], short_answer: null,
+    answer: "# 안내\n\n## 206 안과\n- 2층\n\n## 109 신경과 / 뇌졸중\n- 1층 후문\n\n## 215 인공신장실 (투석)\n- 복도 끝\n",
+  }
+  const pick = (q: string) => headingCandidates(q, [doc]).map((c) => c.content).join("")
+  assert.match(pick("안과 어디에요?"), /206 안과/)
+  assert.doesNotMatch(pick("안과 어디에요?"), /신경과|인공신장실/)
+  assert.match(pick("투석하러 왔어요"), /215 인공신장실/)
+  assert.equal(pick("주차비 얼마예요?"), "")
+}
+
+// 관리자가 FAQ 를 고치거나 내리면 짝 KB 문서와 DB 청크 모두 옛 내용이 나가지 않는다
+{
+  const doc = (seq: number): KbDoc => ({
+    id: seq * 10, doc_key: `${seq}_doc`, seq, category: "c", topic: `주제 ${seq}`,
+    questions: [], short_answer: "옛 짧은 답", answer: `옛 답 ${seq}`,
+  })
+  const docs = applyKbOverrides([doc(36), doc(37), doc(38)], new Map([[37, "새 답"], [38, null]]))
+  assert.deepEqual(docs.map((d) => [d.seq, d.short_answer, d.answer]), [[36, "옛 짧은 답", "옛 답 36"], [37, null, "새 답"]])
+  const rows = [36, 37, 38].map((seq) => ({ document_id: seq * 10, doc_key: `${seq}_doc`, seq, content: `옛 청크 ${seq}` }))
+  assert.deepEqual(semanticCandidates(rows, docs).map((c) => c.content), ["옛 청크 36", "주제 37\n새 답"])
+}
+
 console.log("retrieval: PASS")

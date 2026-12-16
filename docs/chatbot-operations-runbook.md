@@ -65,8 +65,8 @@ smoke로 검증한다. `vercel curl`은 Deployment Protection 우회 토큰을 �
 ```bash
 npm run db:start
 npx supabase migration up --local
-CHATBOT_EMBEDDING_MODEL=gemini-embedding-001 npm run kb:ingest
-CHATBOT_EMBEDDING_MODEL=gemini-embedding-001 npm run kb:ingest
+CHATBOT_EMBEDDING_MODEL=openai/text-embedding-3-large npm run kb:ingest
+CHATBOT_EMBEDDING_MODEL=openai/text-embedding-3-large npm run kb:ingest
 ```
 
 첫 실행은 변경 chunk만 embedding한다. 두 번째 실행의 `embedding 호출 대상`은 0이어야 한다.
@@ -76,7 +76,7 @@ CHATBOT_EMBEDDING_MODEL=gemini-embedding-001 npm run kb:ingest
 
 ```bash
 npm run qa:offline
-CHATBOT_EMBEDDING_MODEL=gemini-embedding-001 npm run dev:qa
+CHATBOT_EMBEDDING_MODEL=openai/text-embedding-3-large npm run dev:qa
 # 별도 터미널
 npm run qa:critical
 npm run qa:full
@@ -116,6 +116,51 @@ npm run chatbot:report -- --day 2026-08-24 --namespace qa-local --limit 1000
 
 `결제 연결`과 `CHATBOT_DAILY_AI_LIMIT`은 별개다. 결제가 정상이어도 내부 한도를 넘으면
 `daily_limit`, DB가 실패하면 `budget_unavailable`, 제공자 quota/auth 문제면 `model_error`다.
+
+## 장애 점검과 알림 (2026-12-16 추가)
+
+2026-12-16에 두 장애가 겹쳐 있었다. ① Supabase Free 프로젝트 자동 정지(마지막 정상 기록 9/22, 늦어도
+11/17부터 실패) ② Google 선불 크레딧 소진(402). ①이 먼저 걸려 ②는 DB를 복원한 뒤에야 드러났다.
+**`budget_unavailable`을 해소한 다음에는 반드시 실제 AI 답변까지 확인한다.**
+
+| 증상 | 원인 | 조치 |
+|---|---|---|
+| `/api/posts` 500, 챗봇 `budget_unavailable` | Supabase 프로젝트 정지(`INACTIVE`) | 대시보드 → 프로젝트 → Resume project. 약 3분 소요, 데이터 유지 |
+| 챗봇 `model_error`, 로그 `provider_error_code=402` | Google 선불 크레딧 소진 | https://aistudio.google.com/billing 에서 Buy credits. 같은 화면에서 auto-reload 설정 |
+
+- `/api/cron/keepalive`가 매시간 DB를, 매일 09시(KST)에 AI 호출까지 점검한다. 실패하면 09·12·15·18시에 Slack으로 알린다.
+- 알림은 Vercel Production에 `ALERT_SLACK_BOT_TOKEN`, `ALERT_SLACK_CHANNEL_ID`가 있어야 나간다.
+- 배포·충전 직후에는 `GET /api/cron/keepalive?full=1`(Authorization: Bearer CRON_SECRET)로 즉시 점검한다.
+- 선불 크레딧은 결제 계정 단위라 같은 계정의 다른 프로젝트가 써도 함께 소진되고, 구매 12개월 뒤 만료된다.
+- Free 플랜에서는 매시간 조회해도 정지를 확실히 막지 못한다. 보장은 유료 플랜뿐이다.
+
+## AI 제공자 전환: Gemini → OpenAI GPT-6 Luna (2026-12-16 검증, 배포 전)
+
+| 환경변수 | 값 |
+|---|---|
+| `CHATBOT_MODEL` | `openai/gpt-6-luna` |
+| `CHATBOT_EMBEDDING_MODEL` | `openai/text-embedding-3-large` |
+| `OPENAI_API_KEY` | Secret |
+
+1. 운영 KB를 새 임베딩으로 다시 적재한다. 모델이 다르면 벡터를 비교할 수 없다. Node 22+가 필요하고,
+   운영 Supabase URL·service role key를 셸에 넣은 뒤 실행한다. 출력의 `embedding 호출 대상`이 0이 아닌지 확인한다.
+   `CHATBOT_EMBEDDING_MODEL=openai/text-embedding-3-large npm run kb:ingest -- --prod`
+2. 위 변수를 Vercel Production에 넣고 재배포한다. 1과 2 사이에는 검색이 어긋나므로 이어서 실행한다.
+3. `/api/cron/keepalive?full=1`과 실제 질문으로 확인한다.
+
+Vercel Instant Rollback은 환경변수만 되돌리고 벡터는 그대로다.
+되돌릴 때도 `CHATBOT_MODEL`, `CHATBOT_EMBEDDING_MODEL`을 이전 값으로 바꾸고 **KB를 다시 적재**해야 한다.
+
+검증(로컬, 2회 반복): 실제 상담 158건에서 답할 수 있는 질문의 fallback 2건(의미가 모호한 질문), critical 17/17,
+QA 117~118/119(kb-060은 다른 문서로 답했으나 내용은 맞음, out-011은 거절하며 병원 안 이동을 덧붙임), 근거 없는 전화·층·호수·요금 0건, AI 응답 p50 1.4초·p95 2.8초.
+`text-embedding-3-small`은 한국어 진료과 이름을 놓쳐 쓰지 않는다. 진료과·시설 이름은 `headingCandidates`가
+절 제목으로 직접 찾으므로 임베딩이 실패해도 위치 안내는 유지된다(38곳 76/76).
+
+## FAQ 수정과 지식문서의 관계
+
+`faq-37`과 KB 문서 37처럼 기존 FAQ 44개는 같은 번호의 지식문서와 짝이다. `/admin/faqs`에서 답변을 고치면 짝 문서도
+새 답변으로 바뀌고, 비게시하면 짝 문서도 답변 근거에서 빠진다(코드 처리, DB 문서 원본은 그대로).
+같은 사실이 **다른 번호의 지식문서**에도 적혀 있으면 그 문서는 바뀌지 않으므로 md를 고치고 재적재해야 한다.
 
 ## 예산 수동 조정
 
