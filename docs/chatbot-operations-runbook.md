@@ -134,7 +134,7 @@ npm run chatbot:report -- --day 2026-08-24 --namespace qa-local --limit 1000
 - 선불 크레딧은 결제 계정 단위라 같은 계정의 다른 프로젝트가 써도 함께 소진되고, 구매 12개월 뒤 만료된다.
 - Free 플랜에서는 매시간 조회해도 정지를 확실히 막지 못한다. 보장은 유료 플랜뿐이다.
 
-## AI 제공자 전환: Gemini → OpenAI GPT-6 Luna (2026-12-16 검증, 배포 전)
+## AI 제공자 전환: Gemini → OpenAI GPT-6 Luna (2026-12-16 22:38 운영 배포, `5fc10ff`)
 
 | 환경변수 | 값 |
 |---|---|
@@ -146,7 +146,11 @@ npm run chatbot:report -- --day 2026-08-24 --namespace qa-local --limit 1000
    운영 Supabase URL·service role key를 셸에 넣은 뒤 실행한다. 출력의 `embedding 호출 대상`이 0이 아닌지 확인한다.
    `CHATBOT_EMBEDDING_MODEL=openai/text-embedding-3-large npm run kb:ingest -- --prod`
 2. 위 변수를 Vercel Production에 넣고 재배포한다. 1과 2 사이에는 검색이 어긋나므로 이어서 실행한다.
-3. `/api/cron/keepalive?full=1`과 실제 질문으로 확인한다.
+3. `/api/cron/keepalive?full=1`과 실제 질문으로 확인한다. CRON_SECRET을 모르면 `npx vercel crons run /api/cron/keepalive`로
+   실행하고 `npx vercel logs requests`에서 200을 확인한다(이 방식은 09시가 아니면 AI 점검을 건너뛴다).
+
+이전 값은 `CHATBOT_MODEL=google/gemini-3.5-flash-lite`, `CHATBOT_EMBEDDING_MODEL=gemini-embedding-001`이다. 전환 직전의 문서·Gemini
+벡터는 작업 PC의 `data/backups/prod_before_luna_20261216.json`(git 제외)에 있어, Google 크레딧 없이도 벡터를 복원할 수 있다.
 
 Vercel Instant Rollback은 환경변수만 되돌리고 벡터는 그대로다.
 되돌릴 때도 `CHATBOT_MODEL`, `CHATBOT_EMBEDDING_MODEL`을 이전 값으로 바꾸고 **KB를 다시 적재**해야 한다.
