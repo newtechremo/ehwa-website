@@ -40,7 +40,10 @@ export function ChatActionCard({ action }: { action: ChatAction }) {
           <span className="chat-action-hint text-[0.8125rem] font-normal text-[#4a4a4a]">{action.hint}</span>
         ) : null}
       </span>
-      {external ? <span className="sr-only">(새 창에서 열림)</span> : null}
+      {/* 라벨에 이미 적힌 카드는 스크린리더가 두 번 읽지 않게 한다 */}
+      {external && !action.label.includes("새 창에서 열림") ? (
+        <span className="sr-only">(새 창에서 열림)</span>
+      ) : null}
     </a>
   )
 }

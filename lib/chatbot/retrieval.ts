@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js"
 import { embed } from "ai"
-import { rankKb, type KbDoc } from "./kb"
-import { providerErrorCode, resolveEmbeddingModel } from "./model"
+import { normalize, rankKb, type KbDoc } from "./kb"
+import { embeddingOptions, providerErrorCode, resolveEmbeddingModel } from "./model"
 import { consumeDailyBudget } from "./ratelimit"
 
 export type Candidate = {
@@ -103,6 +103,51 @@ function lexicalCandidates(question: string, docs: KbDoc[]): Candidate[] {
   }))
 }
 
+/**
+ * 질문에 진료과·시설 이름이 그대로 있으면 그 이름이 제목인 절을 직접 집어온다.
+ *
+ * 위치 문서(45)는 진료과 수십 곳이 한 문서에 있어 문서 단위 키워드 검색으로는 해당 절이
+ * 잘려 나가고(실측 0/76), 임베딩만으로도 "안과" 같은 짧은 이름을 놓친다(70/76).
+ */
+export function headingCandidates(question: string, docs: KbDoc[]): Candidate[] {
+  const asked = normalize(question)
+  return docs.flatMap((doc) => {
+    const sections = doc.answer.split(/^(?=#{2,4} )/m).filter((section) => {
+      const heading = section.match(/^#{2,4} +([^\n]+)/)?.[1]
+      if (!heading) return false
+      return heading
+        .split(/[()/·,]/)
+        .map((name) => normalize(name).replace(/^\d+/, ""))
+        .some((name) => name.length >= 2 && asked.includes(name))
+    })
+    if (sections.length === 0) return []
+    return [{
+      docId: doc.id,
+      docKey: doc.doc_key,
+      seq: doc.seq,
+      content: `${doc.topic}\n${sections.slice(0, 3).join("\n").trim()}`,
+    }]
+  })
+}
+
+/** DB 청크에는 관리자 수정이 반영되지 않는다. 내린 문서는 빼고, 고친 문서는 새 답변으로 바꾼다 */
+export function semanticCandidates(
+  rows: Array<{ document_id: number; doc_key: string; seq: number; content: string }>,
+  docs: KbDoc[],
+): Candidate[] {
+  const byId = new Map(docs.map((doc) => [doc.id, doc]))
+  return rows.flatMap((row) => {
+    const doc = byId.get(row.document_id)
+    if (!doc && docs.length > 0) return []
+    return [{
+      docId: row.document_id,
+      docKey: row.doc_key,
+      seq: row.seq,
+      content: doc?.overridden ? `${doc.topic}\n${doc.answer}` : row.content,
+    }]
+  })
+}
+
 function result(method: "hybrid" | "lexical", chunks: Candidate[], embeddingAttempts: number, embeddingErrorCode?: string): RetrievedContext {
   return {
     status: "ok",
@@ -116,7 +161,9 @@ function result(method: "hybrid" | "lexical", chunks: Candidate[], embeddingAtte
 }
 
 export async function retrieveContext(question: string, sessionId: string, docs: KbDoc[]): Promise<RetrievedContext> {
-  const lexical = lexicalCandidates(question, docs)
+  const headings = headingCandidates(question, docs)
+  const keyword = lexicalCandidates(question, docs)
+  const lexical = headings.length > 0 ? rrf([headings, keyword], 12) : keyword
   const model = resolveEmbeddingModel()
   if (!model) return result("lexical", lexical.slice(0, 8), 0)
 
@@ -137,7 +184,7 @@ export async function retrieveContext(question: string, sessionId: string, docs:
       model,
       value: question,
       maxRetries: 0,
-      providerOptions: { google: { outputDimensionality: 768, taskType: "RETRIEVAL_QUERY" } },
+      providerOptions: embeddingOptions("RETRIEVAL_QUERY"),
     })
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -148,12 +195,8 @@ export async function retrieveContext(question: string, sessionId: string, docs:
       console.error("match_kb_chunks rpc 실패:", error?.message)
       return result("lexical", lexical.slice(0, 8), 1, "retrieval_rpc_error")
     }
-    const semantic = (data as Array<{ document_id: number; doc_key: string; seq: number; content: string }>).map((row) => ({
-      docId: row.document_id,
-      docKey: row.doc_key,
-      seq: row.seq,
-      content: row.content,
-    }))
+    const rows = data as Array<{ document_id: number; doc_key: string; seq: number; content: string }>
+    const semantic = semanticCandidates(rows, docs)
     return result("hybrid", rrf([lexical, semantic]), 1)
   } catch (error) {
     return result("lexical", lexical.slice(0, 8), 1, providerErrorCode(error))

@@ -1,5 +1,7 @@
 "use client"
 
+import { openKakaoConsult, openServiceApply } from "@/lib/analytics"
+
 export function ContactSection() {
   return (
     <section id="apply" className="section py-[60px] lg:py-[100px] border-b border-[#eee]">
@@ -13,13 +15,13 @@ export function ContactSection() {
           {/* CTA 버튼 그룹 */}
           <div className="btn-group flex justify-center gap-[15px] flex-wrap">
             <button
-              onClick={() => window.open("https://walla.my/a/barrierfree_v")}
+              onClick={() => openServiceApply("contact")}
               className="btn-cta inline-flex items-center justify-center gap-2.5 bg-[#004c28] text-white py-[18px] px-[45px] rounded-[50px] text-[1.25rem] font-bold shadow-[0_10px_25px_rgba(0,76,40,0.25)] border-2 border-transparent transition-all hover:translate-y-[-4px] hover:shadow-[0_15px_30px_rgba(0,76,40,0.35)] hover:bg-[#00381e]"
             >
               서비스 신청하기
             </button>
             <button
-              onClick={() => window.open("https://pf.kakao.com/_LKhxkn/chat")}
+              onClick={() => openKakaoConsult("contact")}
               className="btn-cta kakao inline-flex items-center justify-center gap-2.5 bg-[#FEE500] text-[#3c1e1e] py-[18px] px-[45px] rounded-[50px] text-[1.25rem] font-bold shadow-[0_10px_25px_rgba(254,229,0,0.4)] border-2 border-transparent transition-all hover:translate-y-[-4px] hover:bg-[#fadd00]"
             >
               카카오톡 문의
